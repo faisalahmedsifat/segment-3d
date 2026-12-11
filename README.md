@@ -1,260 +1,138 @@
-# Segment3D - AI-Powered 3D Model Segmentation Tool
+# Segment3D
 
-A sophisticated 3D model segmentation application that uses Meta's Segment Anything Model (SAM) for intelligent region selection and annotation. The application has been enhanced with **cloud-powered AI processing** using Modal for scalable, GPU-accelerated segmentation.
+Interactive multi-view 3D mesh segmentation desktop application built for dental and biomedical STL models. Segment3D pairs a local PyQt5 + VTK 3D viewport with Meta's Segment Anything Model (SAM) running on serverless Modal GPUs, then maps 2D segmentation masks back onto 3D geometry via raycasting and KD-tree spatial indexing to isolate and export individual STL meshes.
 
-## 🚀 Features
-
-- **3D Model Visualization**: Interactive VTK-based 3D model viewer
-- **AI-Powered Segmentation**: Uses SAM (Segment Anything Model) for intelligent region selection
-- **Cloud Processing**: SAM model runs on Modal cloud GPUs - no local GPU required
-- **Point-Click Interface**: Right-click on 3D models to trigger segmentation
-- **STL Export**: Generate segmented STL files from your selections
-- **Multi-view Support**: View original and segmented models side-by-side
-
-## 🏗️ Architecture
+## Overview
 
 ```
-Local Application (PyQt5)     →     Modal Cloud (GPU)     →     Results
-┌─────────────────────┐             ┌─────────────────┐         ┌──────────┐
-│ • 3D Viewer (VTK)   │  Screenshot │ • SAM Model     │ Masks   │ • Overlay│
-│ • User Interaction  │ ────────────→ • T4 GPU       │ ────────→ │ • Export │
-│ • File Management   │             │ • Auto-scaling  │         │ • Display│
-└─────────────────────┘             └─────────────────┘         └──────────┘
+Local Desktop App (PyQt5 + VTK)             Modal Cloud (T4 GPU)
++-----------------------------------+       +-----------------------------+
+| 1. Load 3D dental/object STL      |       | sam_modal.py                |
+| 2. Capture multi-view screenshot  | ----> | SAM ViT-B inference         |
+| 3. Raycast mask -> KD-tree 3D map | <---- | Binary 2D segmentation mask |
+| 4. Preview & export segmented STL |       +-----------------------------+
++-----------------------------------+
 ```
 
-## 📋 Prerequisites
+### Key Capabilities
 
-- **Python 3.11**
-- **Internet Connection** (for Modal cloud processing)
-- **Modal Account** (free tier includes $30/month credits)
+- **Interactive 3D Viewport:** VTK-based mesh rendering inside a PyQt5 desktop UI with left-drag orbit, scroll zoom, and side-by-side original vs. segmented inspection.
+- **Serverless SAM Inference:** Offloads SAM ViT-B segmentation to a warm Modal T4 GPU container (`sam_modal.py`), requiring no local CUDA hardware.
+- **Accelerated 3D Projection:** Maps 2D mask pixels back into 3D mesh coordinates using VTK cell picking and `scikit-learn` KD-tree neighborhood queries (`src/optimized_segmentation.py`).
+- **Mesh Isolation & Export:** Extracts selected tooth or object sub-meshes and writes clean `.stl` outputs for downstream CAD, analysis, or printing.
 
-## 🛠️ Installation
+## Prerequisites
 
-### Step 1: Clone Repository
+- **Python 3.11** (pinned in `.python-version` and `pyproject.toml`)
+- **[uv](https://docs.astral.sh/uv/getting-started/installation/)** for reproducible environment management
+- **Modal account** for cloud SAM GPU inference
+- **Graphical desktop session** (Linux X11/Wayland, macOS, or Windows; X11 forwarding helpers are included under `scripts/` for Docker)
+
+## Quick Start
+
+### 1. Clone and install dependencies
+
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/faisalahmedsifat/segment-3d.git
 cd segment-3d
-```
-
-### Step 2: Set Up Python Environment
-
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and sync the project environment. Python 3.11 is used by the current Docker image and is the supported version for this setup.
-
-```bash
 uv sync
 ```
 
-This creates a project-local `.venv` and installs the exact versions from `uv.lock`. To activate it manually:
+This creates `.venv/` from `uv.lock` with `opencv-python-headless` to avoid Qt `xcb` plugin conflicts with PyQt5.
 
-```bash
-# Linux/macOS
-source .venv/bin/activate
+### 2. Deploy the Modal SAM service
 
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
-```
-
-### Step 3: Run the Application
-
-```bash
-uv run python src/main.py
-```
-
-To install development tools (pytest, Black, Flake8, and mypy), run `uv sync --group dev`. Prefix project commands with `uv run` to execute them inside the managed environment.
-
-### Step 4: Authenticate and Deploy the SAM Inference Service
-
-The repository includes `sam_modal.py`, which defines the Modal app `sam-segmentation` and the `segment_image_simple` inference function. Deploy it once to your Modal account:
+Authenticate once and deploy the serverless inference function (`sam-segmentation` / `segment_image_simple`):
 
 ```bash
 uv run modal setup
 uv run modal deploy sam_modal.py
 ```
 
-The first command opens the Modal authentication flow; the second deploys the service. The deployment builds an image containing PyTorch, Segment Anything, and the SAM ViT-B checkpoint. The first build can take several minutes. Inference runs on a Modal T4 GPU; GPU usage is billed by Modal. The model is cached in each warm inference container.
-
-Check the deployment in your Modal dashboard or run:
+Verify that the app is live:
 
 ```bash
 uv run modal app list
 ```
 
-After deployment, launch the desktop app with `uv run python src/main.py`. Re-run `uv run modal deploy sam_modal.py` whenever you change the deployment source.
+### 3. Launch the desktop application
 
-## 🚀 Usage
-
-### Running the Application
 ```bash
 uv run python src/main.py
 ```
 
-### Step-by-Step Workflow
+1. Select an input `.stl` mesh (a sample model is provided at `data/test_model.stl`) and click **Continue**.
+2. Orbit and zoom to frame the target tooth or region.
+3. Right-click on the target region to capture a view and run SAM segmentation.
+4. Inspect the segmented overlay, toggle views with **Hide Model**, and export the isolated `.stl` mesh to `output/`.
 
-1. **File Selection Window**
-   - Click "Browse" to select an STL file
-   - Click "Continue" to open the main interface
-
-2. **3D Segmentation Interface**
-   - **Rotate/Zoom**: Left-click and drag to rotate, scroll to zoom
-   - **Segment**: Right-click on any part of the 3D model
-   - **Toggle Views**: Use "Hide Model" to switch between original and segmented views
-
-3. **Processing Flow**
-   ```
-   Right-click → Screenshot → Modal SAM → Segmentation → Display
-   ```
-
-4. **Results**
-   - Segmented regions appear in red overlay
-   - STL files are saved to `output/` directory
-   - Processing logs appear in console
-
-### Expected Console Output
-```bash
-Initializing Modal SAM client...
-Modal SAM deployment is healthy and ready!
-Generating mask using Modal SAM for image: temp/screenshot0.jpg
-Modal segmentation successful! Message: Segmentation successful
-```
-
-## 🎛️ Controls
+## Controls
 
 | Action | Control |
-|--------|---------|
-| Rotate 3D Model | Left-click + drag |
+|---|---|
+| Rotate 3D model | Left-click + drag |
 | Zoom | Mouse wheel |
-| Segment Region | Right-click on model |
-| Toggle Original/Segmented | "Hide Model" button |
-| Start Segmentation | "Segment" button |
+| Segment region at point | Right-click on model |
+| Toggle original / segmented | **Hide Model** button |
+| Run segmentation | **Segment** button |
 
-## 📁 Project Structure
+## Docker Usage
+
+Docker and Compose configurations (`Dockerfile`, `docker-compose.yml`, `docker-compose.dev.yml`, `docker-compose.windows.yml`, and `Makefile`) are included for containerized local runs with X11 display forwarding. On Linux:
+
+```bash
+./scripts/setup-x11.sh
+docker compose up --build
+```
+
+## Project Structure
 
 ```
 segment-3d/
-├── sam_modal.py               # Modal SAM inference deployment
+├── sam_modal.py                    # Modal serverless SAM ViT-B deployment
 ├── src/
-│   ├── main.py                 # Application entry point
-│   ├── modal_client.py         # Modal cloud integration
+│   ├── main.py                     # Desktop application entry point
+│   ├── modal_client.py             # Client wrapper for Modal SAM inference
+│   ├── optimized_segmentation.py   # KD-tree & batched VTK raycasting engine
 │   └── frame/
-│       ├── file_selector.py    # File selection dialog
-│       ├── segmentation_tool.py # Main 3D interface
-│       └── stl_view.py         # STL viewer dialog
-├── pyproject.toml             # Project metadata and dependencies
-├── uv.lock                    # Reproducible dependency lockfile
-├── .python-version            # Supported Python version
-├── requirements.txt           # Compatibility export of locked dependencies
-├── output/                    # Generated STL files
-└── temp/                      # Temporary processing files
+│       ├── file_selector.py        # Initial STL file picker dialog
+│       ├── segmentation_tool.py    # Main VTK + PyQt5 segmentation window
+│       └── stl_view.py             # Standalone segmented STL viewer dialog
+├── tests/
+│   └── test_smoke.py               # Automated geometry, KD-tree, and STL tests
+├── data/
+│   └── test_model.stl              # Sample STL mesh for testing
+├── scripts/                        # Docker, X11, and GUI test utilities
+├── pyproject.toml                  # Project metadata and dependency groups
+├── uv.lock                         # Locked Python 3.11 dependency graph
+├── Dockerfile                      # Container build for Debian slim + VTK/Qt
+├── Makefile                        # Developer convenience targets
+├── CONTRIBUTING.md                 # Development, linting, and test guide
+└── LICENSE                         # MIT License
 ```
 
-## 💰 Cost Information
+## Development and Testing
 
-### Modal Pricing (Pay-per-use)
-- **GPU Used**: T4 (~$0.0004/second)
-- **Per Segmentation**: ~$0.008 (2-3 seconds processing)
-- **Monthly Free Tier**: $30 = ~3,750 segmentations
-- **Cost Example**: 100 segmentations = $0.80
+Install the development dependency group (`pytest`, `black`, `flake8`, `mypy`):
 
-### Estimated Usage Costs
-| Monthly Segmentations | Cost | Within Free Tier |
-|----------------------|------|------------------|
-| 100 | $0.80 | ✅ Yes |
-| 1,000 | $8.00 | ✅ Yes |
-| 3,000 | $24.00 | ✅ Yes |
-| 5,000 | $40.00 | ❌ $10 overage |
-
-## 🧪 Testing
-
-### Test Modal Integration
 ```bash
-python test_modal_integration.py
+uv sync --group dev
+uv run pytest
 ```
 
-Expected output:
-```
-✅ All tests PASSED!
-- Modal connection: ✓
-- SAM segmentation: ✓ (score: 1.0021)
-- Generated test images for inspection
-```
+## Troubleshooting
 
-### Test with Sample STL
-1. Download any STL file (e.g., from Thingiverse)
-2. Run the application
-3. Load the STL file
-4. Right-click different parts to test segmentation
+- **Qt fails to load `xcb` platform plugin:** Ensure you installed dependencies via `uv sync`, which uses `opencv-python-headless` rather than `opencv-python`.
+- **Modal function not found:** Run `uv run modal setup` followed by `uv run modal deploy sam_modal.py`, then confirm `sam-segmentation` appears in `uv run modal app list`.
+- **Segmentation request fails:** Check container logs in the Modal dashboard for GPU cold-start or checkpoint download errors.
 
-## 🐛 Troubleshooting
+## Related Research
 
-### Common Issues
+This tool supports ongoing applied 3D dental imaging research alongside the following peer-reviewed publications:
 
-**"ModuleNotFoundError: No module named 'cv2'"**
-```bash
-uv sync
-```
+- Arian, M. S. H., Sifat, F. A., Ahmed, S., Mohammed, N., & Farook, T. H. (2025). *Unsupervised tooth segmentation from three dimensional scans of the dental arch using domain adaptation of synthetic data*. International Journal of Medical Informatics. [DOI: 10.1016/j.ijmedinf.2024.105769](https://doi.org/10.1016/j.ijmedinf.2024.105769)
+- Sifat, F. A., Arian, M. S. H., Ahmed, S., Farook, T. H., Mohammed, N., & Dudley, J. (2024). *An Application of 3D Vision Transformers and Explainable AI in Prosthetic Dentistry*. Applied AI Letters. [DOI: 10.1002/ail2.101](https://doi.org/10.1002/ail2.101)
 
-**"No module named 'modal'"**
-```bash
-uv run modal setup
-```
+## License
 
-**"Modal segmentation failed"**
-- Check internet connection
-- Verify Modal deployment: `modal app list`
-- The Modal SAM service must be deployed separately; this repository currently contains only the client integration.
-
-**STL Import Issues**
-Ensure the project environment is synchronized so `numpy-stl` is installed:
-```bash
-uv sync
-```
-
-**VTK/Qt Issues**
-```bash
-uv sync
-```
-
-### Debug Mode
-Add this to see detailed logs:
-```python
-# In segmentation_tool.py, add:
-import logging
-logging.basicConfig(level=logging.DEBUG)
-```
-
-## 🔧 Configuration
-
-### Modal Settings
-The SAM service deployment is maintained separately from this repository. Its configuration is not editable here.
-
-### Application Settings
-Edit `segmentation_tool.py`:
-- **Output Directory**: Change `self.output_dir`
-- **Screenshot Quality**: Modify screenshot resolution
-- **UI Styling**: Customize button styles and colors
-
-## 🎯 Performance Tips
-
-1. **Faster Segmentation**: Use smaller screenshots for quicker processing
-2. **Better Quality**: Click closer to object edges for more precise masks
-3. **Batch Processing**: Process multiple points in one session
-4. **Cost Optimization**: Process similar objects together
-
-## 🔮 Future Enhancements
-
-- **Web Application**: React + Three.js frontend
-- **2D Image Support**: Extend to handle image annotation
-- **Collaboration Features**: Multi-user annotation
-- **Export Formats**: COCO, YOLO, Pascal VOC support
-- **API Integration**: RESTful API for external tools
-
-## 📞 Support
-
-For issues or questions:
-1. Check the troubleshooting section above
-2. Review Modal logs: https://modal.com/logs
-3. Test the integration: `python test_modal_integration.py`
-
----
-
-**🎉 Congratulations!** You now have a production-ready 3D segmentation tool powered by cloud AI!
+Released under the [MIT License](LICENSE).

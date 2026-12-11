@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Python 3.11 Tests & Syntax Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Set up Python 3.11
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Compile check
+        run: uv run python -m py_compile sam_modal.py src/main.py src/modal_client.py src/optimized_segmentation.py src/frame/file_selector.py src/frame/segmentation_tool.py src/frame/stl_view.py
+
+      - name: Run unit tests
+        run: uv run pytest -v

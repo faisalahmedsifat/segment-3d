@@ -14,7 +14,7 @@ dependencies = [
     "scikit-learn>=1.0.0",
     "numpy-stl>=3.0.0",
     "trimesh>=3.0.0",
-    "modal>=1.0.0",
+    "modal>=1.6.4",
     "opencv-python-headless>=5.1.0.95",
 ]
 
